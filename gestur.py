@@ -1,0 +1,217 @@
+"""Logika gerakan cubit-buka dan 10 jari. Tidak butuh kamera, jadi bisa diuji sendiri."""
+
+from itertools import count
+
+import numpy as np
+
+# Semua jarak dibagi ukuran telapak, jadi tetap berlaku saat tangan dekat/jauh.
+JARAK_CUBIT = 0.30  # jari terdekat ke jempol: di bawah ini dianggap menyentuh
+JARAK_JARI_LAIN = 0.24  # jari tambahan, lebih ketat biar tidak ikut tak sengaja
+JARAK_LEPAS = 0.40  # di atas ini baru dianggap terbuka (mencegah kedip)
+JARAK_GABUNG = 1.2  # dua cubitan sedekat ini melebur jadi satu objek
+TUNGGU_HILANG = 0.35  # detik, toleransi saat tangan sempat tidak terdeteksi
+
+# Globe: ujung jari kiri bertemu pasangannya di tangan kanan (jempol-jempol, dst).
+JARAK_SEPULUH = 0.38  # rata-rata jarak kelima pasang; perbesar kalau susah terdeteksi
+JARAK_SEPULUH_MAKS = 0.65  # pasangan terjauh masih dianggap menyentuh
+JARAK_BUKA_GLOBE = 0.70  # rata-rata di atas ini: tangan dibuka, globe muncul
+TAHAN_SEPULUH = 0.12  # detik, supaya tangan yang cuma berpapasan tidak terhitung
+TUNGGU_GLOBE = 1.2  # detik, toleransi saat tangan saling menutupi
+
+UJUNG_JARI = [4, 8, 12, 16, 20]  # jempol, telunjuk, tengah, manis, kelingking
+BENTUK = ["persegi", "segitiga", "segi enam"]
+
+_nomor_cubitan = count(1)
+
+
+def segi_banyak(a, b, bentuk):
+    """Bentuk beraturan dari dua titik; a dan b selalu menjadi sudutnya."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    if bentuk == "segitiga":
+        tegak = np.array([b[1] - a[1], a[0] - b[0]])
+        return np.array([a, b, (a + b) / 2 + tegak * np.sqrt(3) / 2])
+    # Persegi dan segi enam: a dan b adalah sudut yang berseberangan.
+    n = 6 if bentuk == "segi enam" else 4
+    pusat, jari2 = (a + b) / 2, (a - b) / 2
+    sudut = 2 * np.pi * np.arange(n) / n
+    tegak = np.array([-jari2[1], jari2[0]])
+    return pusat + np.outer(np.cos(sudut), jari2) + np.outer(np.sin(sudut), tegak)
+
+
+def urutkan_keliling(titik):
+    """Urutkan titik mengelilingi pusatnya supaya garisnya tidak bersilangan."""
+    titik = np.asarray(titik, float)
+    d = titik - titik.mean(axis=0)
+    return titik[np.argsort(np.arctan2(d[:, 1], d[:, 0]))]
+
+
+class Tangan:
+    def __init__(self, landmark, waktu):
+        self.status = "diam"  # diam -> cubit -> terbuka -> cubit -> ...
+        self.jari = set()  # jari (selain jempol) yang ikut mencubit
+        self.nomor = 0  # nomor cubitan, sekaligus penentu warna objek
+        self.ujung = landmark[UJUNG_JARI].copy()
+        self.perbarui(landmark, waktu)
+
+    def perbarui(self, landmark, waktu):
+        self.terakhir = waktu
+        self.telapak = landmark[[0, 5, 17]].mean(axis=0)
+        # Nilai terbesar dari panjang dan lebar telapak, tahan saat tangan miring.
+        self.skala = max(
+            np.linalg.norm(landmark[0] - landmark[9]),
+            np.linalg.norm(landmark[5] - landmark[17]) * 1.3,
+            1.0,
+        )
+        # Haluskan getaran: gerak pelan dihaluskan, gerak cepat langsung diikuti.
+        baru = landmark[UJUNG_JARI]
+        gerak = np.linalg.norm(baru - self.ujung, axis=1, keepdims=True) / self.skala
+        self.ujung += (baru - self.ujung) * np.clip(0.4 + gerak * 4, 0.4, 1.0)
+
+        jarak = np.linalg.norm(self.ujung[1:] - self.ujung[0], axis=1) / self.skala
+        if self.status == "cubit":
+            self.jari |= {i + 1 for i in range(4) if jarak[i] < JARAK_JARI_LAIN}
+            if jarak.min() > JARAK_LEPAS:
+                self.status = "terbuka"
+        elif jarak.min() < JARAK_CUBIT:
+            self.status = "cubit"
+            self.nomor = next(_nomor_cubitan)
+            self.jari = {int(jarak.argmin()) + 1}
+
+    def hapus(self):
+        self.status, self.jari = "diam", set()
+
+    @property
+    def sudut(self):
+        """Posisi ujung jari yang tadi bertemu."""
+        return self.ujung[[0, *sorted(self.jari)]]
+
+
+class PelacakGlobe:
+    """diam -> siap (10 jari menempel) -> terbuka -> siap -> ..."""
+
+    def __init__(self):
+        self.status = "diam"
+        self.pusat = np.zeros(2)
+        self.radius = 0.0
+        self.ujung = np.zeros((0, 2))  # sepuluh ujung jari, untuk digambar
+        self.mulai_sentuh = None
+        self.terakhir = self.waktu = 0.0
+
+    def perbarui(self, tangan, waktu):
+        # Kecepatan animasi sama di FPS berapa pun.
+        halus = 1 - np.exp(-12 * min(max(waktu - self.waktu, 0), 0.2))
+        self.waktu = waktu
+        target = self.radius if self.status == "terbuka" else 0.0
+        # Hanya tangan yang terlihat di frame ini, bukan sisa posisi lama.
+        tangan = [t for t in tangan if t.terakhir == waktu]
+        if len(tangan) == 2:
+            a, b = tangan
+            skala = (a.skala + b.skala) / 2
+            jarak = np.linalg.norm(a.ujung - b.ujung, axis=1)
+            rata = jarak.mean() / skala
+            # Telapak harus terpisah: kadang satu tangan terdeteksi dobel.
+            menempel = (
+                rata < JARAK_SEPULUH
+                and jarak.max() / skala < JARAK_SEPULUH_MAKS
+                and np.linalg.norm(a.telapak - b.telapak) / skala > 0.5
+            )
+            if not menempel:
+                self.mulai_sentuh = None
+            elif self.mulai_sentuh is None:
+                self.mulai_sentuh = waktu
+            if menempel and waktu - self.mulai_sentuh >= TAHAN_SEPULUH:
+                self.status = "siap"
+            elif self.status == "siap" and rata > JARAK_BUKA_GLOBE:
+                self.status = "terbuka"
+            self.terakhir = waktu
+            self.ujung = np.vstack([a.ujung, b.ujung])
+            tengah = self.ujung.mean(axis=0)
+            if self.status == "terbuka":
+                target = jarak.mean() * 0.45
+                # Muncul langsung di antara tangan, setelah itu mengikuti halus.
+                self.pusat = tengah if self.radius < 4 else self.pusat + (tengah - self.pusat) * halus
+            else:
+                target = 0.0
+        else:
+            self.mulai_sentuh = None
+            if waktu - self.terakhir > TUNGGU_GLOBE:
+                self.status, target = "diam", 0.0
+        self.radius += (target - self.radius) * halus
+
+    def tutup(self):
+        self.status, self.mulai_sentuh = "diam", None
+
+
+class PelacakGestur:
+    def __init__(self):
+        self.tangan = []
+        self.gabungan = None  # (tangan, tangan, nomor, nomor)
+        self.bentuk = 0
+        self.globe = PelacakGlobe()
+
+    def perbarui(self, daftar_landmark, waktu):
+        """daftar_landmark: daftar array (21, 2) dalam piksel, satu per tangan."""
+        baru = [np.asarray(l, float) for l in daftar_landmark]
+        # Cocokkan dengan tangan di frame sebelumnya, mulai dari yang terdekat.
+        pasangan = sorted(
+            (np.linalg.norm(l[[0, 5, 17]].mean(axis=0) - t.telapak) / t.skala, i, j)
+            for i, l in enumerate(baru)
+            for j, t in enumerate(self.tangan)
+        )
+        dipakai_i, dipakai_j = set(), set()
+        for jarak, i, j in pasangan:
+            if jarak < 2.5 and i not in dipakai_i and j not in dipakai_j:
+                self.tangan[j].perbarui(baru[i], waktu)
+                dipakai_i.add(i)
+                dipakai_j.add(j)
+        self.tangan = [t for t in self.tangan if waktu - t.terakhir <= TUNGGU_HILANG]
+        self.tangan += [Tangan(l, waktu) for i, l in enumerate(baru) if i not in dipakai_i]
+        self.globe.perbarui(self.tangan, waktu)
+        if self.globe.status == "diam":
+            self._perbarui_gabungan()
+        else:  # selama memegang globe, cubitan tidak membuat objek
+            self._hapus_objek()
+
+    def _perbarui_gabungan(self):
+        if self.gabungan:
+            a, b, na, nb = self.gabungan
+            utuh = a in self.tangan and b in self.tangan
+            if utuh and (a.nomor, b.nomor) == (na, nb):
+                return
+            # Salah satu tangan mencubit lagi atau hilang: objek gabungan selesai.
+            for t, n in ((a, na), (b, nb)):
+                if t.nomor == n:
+                    t.hapus()
+            self.gabungan = None
+        cubit = [t for t in self.tangan if t.status == "cubit"]
+        if len(cubit) >= 2:
+            a, b = cubit[:2]
+            jarak = np.linalg.norm(a.sudut.mean(axis=0) - b.sudut.mean(axis=0))
+            if jarak < JARAK_GABUNG * (a.skala + b.skala) / 2:
+                self.gabungan = (a, b, a.nomor, b.nomor)
+
+    def hapus_semua(self):
+        self.globe.tutup()
+        self._hapus_objek()
+
+    def _hapus_objek(self):
+        self.gabungan = None
+        for t in self.tangan:
+            t.hapus()
+
+    def objek(self):
+        """Daftar (titik poligon, titik ujung jari, nomor warna)."""
+        if self.gabungan:
+            a, b, nomor, _ = self.gabungan
+            ujung = np.vstack([a.sudut, b.sudut])
+            return [(urutkan_keliling(ujung), ujung, nomor)]
+        hasil = []
+        for t in self.tangan:
+            if t.jari:
+                ujung = t.sudut
+                if len(ujung) == 2:
+                    poligon = segi_banyak(*ujung, BENTUK[self.bentuk])
+                else:
+                    poligon = urutkan_keliling(ujung)
+                hasil.append((poligon, ujung, t.nomor))
+        return hasil
