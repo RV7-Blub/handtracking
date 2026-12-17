@@ -1,4 +1,4 @@
-"""Logika gerakan cubit-buka, 6 jari, 8 jari, dan 10 jari. Tidak butuh kamera, jadi bisa diuji sendiri."""
+"""Logika gerakan cubit-buka, 5 jari, 6 jari, 8 jari, dan 10 jari. Tidak butuh kamera, jadi bisa diuji sendiri."""
 
 from itertools import count
 
@@ -7,8 +7,12 @@ import numpy as np
 # Semua jarak dibagi ukuran telapak, jadi tetap berlaku saat tangan dekat/jauh.
 JARAK_CUBIT = 0.30  # jari terdekat ke jempol: di bawah ini dianggap menyentuh
 JARAK_JARI_LAIN = 0.24  # jari tambahan, lebih ketat biar tidak ikut tak sengaja
+JARAK_LIMA = 0.36  # rata-rata jarak 4 jari ke jempol saat kelima jari menguncup
+JARAK_LIMA_MAKS = 0.48  # jari terjauhnya, biasanya kelingking
 JARAK_LEPAS = 0.40  # di atas ini baru dianggap terbuka (mencegah kedip)
 JARAK_GABUNG = 1.2  # dua cubitan sedekat ini melebur jadi satu objek
+BESAR_MANTRA = 1.6  # lingkaran mantra dibanding bukaan jari
+BESAR_LITE = 1.0  # sihir lite; 1.0 = cincinnya pas di ujung jempol dan kelingking
 TUNGGU_HILANG = 0.35  # detik, toleransi saat tangan sempat tidak terdeteksi
 
 # Globe: ujung jari kiri bertemu pasangannya di tangan kanan (jempol-jempol, dst).
@@ -89,9 +93,21 @@ class Tangan:
             self.status = "cubit"
             self.nomor = next(_nomor_cubitan)
             self.jari = {int(jarak.argmin()) + 1}
+        if self.status == "cubit" and jarak.mean() < JARAK_LIMA and jarak.max() < JARAK_LIMA_MAKS:
+            self.jari = {1, 2, 3, 4}
 
     def hapus(self):
         self.status, self.jari = "diam", set()
+
+    @property
+    def sihir(self):
+        """Jenis sihir dari jari yang tadi bertemu, atau None untuk objek biasa."""
+        if len(self.jari) == 4:
+            return "mantra"
+        # Jari manis sering ikut mendekat saat kelingking menyentuh jempol.
+        if self.jari in ({4}, {3, 4}):
+            return "lite"
+        return None
 
     @property
     def sudut(self):
@@ -236,14 +252,14 @@ class PelacakGestur:
         if self.gabungan:
             a, b, na, nb = self.gabungan
             utuh = a in self.tangan and b in self.tangan
-            if utuh and (a.nomor, b.nomor) == (na, nb):
+            if utuh and (a.nomor, b.nomor) == (na, nb) and not (a.sihir or b.sihir):
                 return
-            # Salah satu tangan mencubit lagi atau hilang: objek gabungan selesai.
+            # Salah satu tangan mencubit lagi, hilang, atau jadi sihir: objek gabungan selesai.
             for t, n in ((a, na), (b, nb)):
-                if t.nomor == n:
+                if t.nomor == n and not t.sihir:
                     t.hapus()
             self.gabungan = None
-        cubit = [t for t in self.tangan if t.status == "cubit"]
+        cubit = [t for t in self.tangan if t.status == "cubit" and not t.sihir]
         if len(cubit) >= 2:
             a, b = cubit[:2]
             jarak = np.linalg.norm(a.sudut.mean(axis=0) - b.sudut.mean(axis=0))
@@ -259,6 +275,18 @@ class PelacakGestur:
         for t in self.tangan:
             t.hapus()
 
+    def mantra(self, jenis="mantra"):
+        """Daftar (pusat, radius, ujung jari, masih menempel); jenis: "mantra" atau "lite"."""
+        hasil = []
+        for t in self.tangan:
+            if t.sihir == jenis:
+                ujung = t.ujung[[0, 4]] if jenis == "lite" else t.ujung
+                besar = BESAR_LITE if jenis == "lite" else BESAR_MANTRA
+                pusat = ujung.mean(axis=0)
+                radius = np.linalg.norm(ujung - pusat, axis=1).mean() * besar
+                hasil.append((pusat, radius, ujung, t.status == "cubit"))
+        return hasil
+
     def objek(self):
         """Daftar (titik poligon, titik ujung jari, nomor warna)."""
         if self.gabungan:
@@ -267,7 +295,7 @@ class PelacakGestur:
             return [(urutkan_keliling(ujung), ujung, nomor)]
         hasil = []
         for t in self.tangan:
-            if t.jari:
+            if t.jari and not t.sihir:
                 ujung = t.sudut
                 if len(ujung) == 2:
                     poligon = segi_banyak(*ujung, BENTUK[self.bentuk])

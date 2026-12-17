@@ -1,5 +1,6 @@
-"""Scan wajah dan tangan lewat webcam, lalu buat objek 2D dari cubit-buka
-globe neuron dari 10 ujung jari, tesseract dari 8, dan hologram tabung dari 6."""
+"""Scan wajah dan tangan lewat webcam, lalu buat objek 2D dari cubit-buka,
+globe neuron dari 10 ujung jari, tesseract dari 8, hologram tabung dari 6,
+lingkaran mantra dari 5 jari satu tangan, dan sihir lite dari jempol + kelingking."""
 
 import argparse
 import os
@@ -16,6 +17,7 @@ import numpy as np
 
 from gestur import BENTUK, PelacakGestur
 from globe import GlobeNeuron
+from mantra import LingkaranMantra, SihirLite
 from tabung import HologramTabung
 from tesseract import Tesseract
 
@@ -79,7 +81,7 @@ def gambar_objek(frame, poligon, ujung, nomor):
 
 
 def gambar_jari_terhubung(frame, ujung):
-    """Tanda bahwa 6, 8, atau 10 jari sudah terbaca dan objeknya siap dibuka."""
+    """Tanda bahwa jari sudah terbaca dan objeknya siap dibuka."""
     for x, y in ujung.round().astype(int).tolist():
         cv2.circle(frame, (x, y), 9, (255, 190, 70), 2, cv2.LINE_AA)
     x, y = ujung.mean(axis=0)
@@ -107,6 +109,7 @@ class Aplikasi:
         self.pelacak = PelacakGestur()
         self.globe = GlobeNeuron()
         self.tabung = HologramTabung()
+        self.sihir = {"mantra": LingkaranMantra(), "lite": SihirLite()}
         self.tesseract = Tesseract()
         self.tampil_wajah = True
         self.tampil_tangan = True
@@ -143,6 +146,11 @@ class Aplikasi:
                 gambar_tangan(frame, titik)
         for objek in self.pelacak.objek():
             gambar_objek(frame, *objek)
+        for jenis, sihir in self.sihir.items():
+            for pusat, radius, ujung, menempel in self.pelacak.mantra(jenis):
+                sihir.gambar(frame, pusat, radius, waktu)
+                if menempel:
+                    gambar_jari_terhubung(frame, ujung)
         globe = self.pelacak.globe
         if globe.jenis == "tabung":
             self.tabung.gambar(

@@ -55,10 +55,58 @@ class TesGestur(unittest.TestCase):
                 self.assertLess(np.linalg.norm(poligon - ujung, axis=1).min(), 1)
 
     def test_jumlah_jari_menentukan_jumlah_sudut(self):
-        for jari in ((1, 2), (1, 2, 3), (1, 2, 3, 4)):
+        for jari in ((1, 2), (1, 2, 3)):
             self.jalan(tangan(buka=0, jari=jari))
             ((poligon, _, _),) = self.jalan(tangan())
             self.assertEqual(len(poligon), len(jari) + 1)
+
+    def test_lima_jari_satu_tangan_memanggil_mantra(self):
+        # Belum rapat sempurna pun tetap terbaca lima jari.
+        self.jalan(tangan(buka=0.2, jari=(1, 2, 3, 4)))
+        ((_, kecil, _, menguncup),) = self.p.mantra()
+        self.assertTrue(menguncup)
+        self.assertEqual(self.jalan(tangan()), [])  # bukan segi lima
+        ((pusat, radius, ujung, menguncup),) = self.p.mantra()
+        self.assertFalse(menguncup)
+        self.assertGreater(radius, kecil * 3)
+        np.testing.assert_allclose(pusat, ujung.mean(axis=0))
+        self.p.hapus_semua()
+        self.assertEqual(self.p.mantra(), [])
+
+    def test_dua_tangan_lima_jari_dua_mantra(self):
+        rapat = (1, 2, 3, 4)
+        self.jalan(tangan(300, buka=0, jari=rapat), tangan(390, buka=0, jari=rapat))
+        self.assertEqual(self.jalan(tangan(300), tangan(390)), [])
+        self.assertEqual(len(self.p.mantra()), 2)
+
+    def test_cubitan_gabungan_lanjut_lima_jari(self):
+        self.jalan(tangan(300, buka=0), tangan(390, buka=0))
+        rapat = (1, 2, 3, 4)
+        self.jalan(tangan(300, buka=0, jari=rapat), tangan(390, buka=0, jari=rapat))
+        self.assertEqual(self.jalan(tangan(300), tangan(390)), [])
+        self.assertEqual(len(self.p.mantra()), 2)
+
+    def test_jempol_kelingking_memanggil_sihir_lite(self):
+        for jari in ((4,), (3, 4)):  # jari manis boleh ikut menempel
+            self.jalan(tangan(buka=0, jari=jari))
+            self.assertTrue(self.p.mantra("lite")[0][3])
+            self.assertEqual(self.jalan(tangan()), [])  # bukan persegi
+            self.assertEqual(self.p.mantra(), [])
+            ((pusat, radius, ujung, _),) = self.p.mantra("lite")
+            # Cincinnya menempel di ujung jempol dan kelingking.
+            np.testing.assert_allclose(np.linalg.norm(ujung - pusat, axis=1), radius)
+            np.testing.assert_allclose(ujung, tangan()[[4, 20]], atol=1)
+
+    def test_sihir_berbeda_di_tiap_tangan(self):
+        self.jalan(tangan(200, buka=0, jari=(4,)), tangan(900, buka=0, jari=(1, 2, 3, 4)))
+        self.assertEqual(self.jalan(tangan(200), tangan(900)), [])
+        self.assertEqual((len(self.p.mantra("lite")), len(self.p.mantra())), (1, 1))
+
+    def test_cubit_biasa_bukan_mantra(self):
+        for jari in ((1,), (1, 2), (1, 2, 3)):
+            self.jalan(tangan(buka=0, jari=jari))
+            self.jalan(tangan())
+            self.assertEqual(self.p.mantra() + self.p.mantra("lite"), [])
 
     def test_cubit_lagi_membuat_objek_baru(self):
         self.jalan(tangan(buka=0))
