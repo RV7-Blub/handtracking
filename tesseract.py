@@ -16,6 +16,13 @@ SUDUT = (90, 205, 255)
 CAHAYA = (130, 25, 95)
 ISI = (45, 5, 32)
 
+# Mini tesseract: biru.
+BIRU_JAUH = np.array([150, 50, 10], float)
+BIRU_DEKAT = np.array([255, 170, 50], float)
+BIRU_SUDUT = (255, 240, 190)
+BIRU_CAHAYA = (170, 70, 10)
+BIRU_ISI = (60, 22, 4)
+
 
 def putar(titik, a, b, sudut):
     """Putar titik pada bidang sumbu a-b."""
@@ -27,6 +34,8 @@ def putar(titik, a, b, sudut):
 
 
 class Tesseract:
+    jauh, dekat, sudut, cahaya, isi = JAUH, DEKAT, SUDUT, CAHAYA, ISI
+
     def __init__(self):
         self.titik = np.array(list(product((-0.5, 0.5), repeat=4)))  # 16 sudut
         beda = (self.titik[:, None] != self.titik[None]).sum(axis=2)
@@ -57,7 +66,7 @@ class Tesseract:
         terang = depan[self.rusuk].mean(axis=1)
         tingkat = (terang * LAPIS).astype(int).clip(0, LAPIS - 1)
         for k in range(LAPIS):
-            warna = JAUH + (DEKAT - JAUH) * k / (LAPIS - 1)
+            warna = self.jauh + (self.dekat - self.jauh) * k / (LAPIS - 1)
             tebal = 1 + round(radius / 110 * k / (LAPIS - 1))
             cv2.polylines(frame, list(piksel[self.rusuk[tingkat == k]]), False,
                           warna.tolist(), tebal, cv2.LINE_AA)
@@ -69,7 +78,7 @@ class Tesseract:
             cv2.circle(frame, (x, y), round(besar * 0.5), (255, 235, 250), -1, cv2.LINE_AA)
         for i in np.argsort(depan):
             cv2.circle(frame, piksel[i].tolist(), round(besar * (0.6 + 0.8 * depan[i])),
-                       SUDUT, -1, cv2.LINE_AA)
+                       self.sudut, -1, cv2.LINE_AA)
 
     def _cahaya(self, frame, xy, sebar):
         """Isi tembus pandang dan cahaya, di kanvas seperempat ukuran supaya ringan."""
@@ -81,8 +90,17 @@ class Tesseract:
             return
         kecil = np.zeros(((y2 - y1) // 4, (x2 - x1) // 4, 3), np.uint8)
         titik = ((xy - (x1, y1)) / 4).round().astype(np.int32)
-        cv2.fillConvexPoly(kecil, cv2.convexHull(titik), ISI)
-        cv2.polylines(kecil, list(titik[self.rusuk]), False, CAHAYA, max(round(sebar / 2), 1))
+        cv2.fillConvexPoly(kecil, cv2.convexHull(titik), self.isi)
+        cv2.polylines(kecil, list(titik[self.rusuk]), False, self.cahaya, max(round(sebar / 2), 1))
         kabur = cv2.GaussianBlur(kecil, (0, 0), max(sebar / 2, 1))
         daerah = frame[y1:y2, x1:x2]
         cv2.add(daerah, cv2.resize(kabur, (x2 - x1, y2 - y1)), daerah)
+
+
+class MiniTesseract(Tesseract):
+    """Versi biru untuk satu tangan (jempol + jari tengah + jari manis)."""
+
+    jauh, dekat, sudut, cahaya, isi = BIRU_JAUH, BIRU_DEKAT, BIRU_SUDUT, BIRU_CAHAYA, BIRU_ISI
+
+    def gambar(self, frame, pusat, radius, waktu):
+        super().gambar(frame, pusat, (1, 0), radius, waktu)

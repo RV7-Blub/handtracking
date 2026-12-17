@@ -90,7 +90,7 @@ class TesGestur(unittest.TestCase):
 
     def test_lima_jari_satu_tangan_memanggil_mantra(self):
         # Belum rapat sempurna pun tetap terbaca lima jari.
-        self.jalan(tangan(buka=0.2, jari=(1, 2, 3, 4)))
+        self.jalan(tangan(buka=0.18, jari=(1, 2, 3, 4)))
         ((_, kecil, _, menguncup),) = self.p.mantra()
         self.assertTrue(menguncup)
         self.assertEqual(self.jalan(tangan()), [])  # bukan segi lima
@@ -125,16 +125,34 @@ class TesGestur(unittest.TestCase):
             np.testing.assert_allclose(np.linalg.norm(ujung - pusat, axis=1), radius)
             np.testing.assert_allclose(ujung, tangan()[[4, 20]], atol=1)
 
+    def test_jempol_tengah_manis_memanggil_mini_tesseract(self):
+        self.jalan(tangan(buka=0, jari=(2, 3)))
+        self.assertTrue(self.p.mantra("mini")[0][3])
+        self.assertEqual(self.jalan(tangan()), [])  # bukan segitiga
+        self.assertEqual(self.p.mantra() + self.p.mantra("lite"), [])
+        ((pusat, radius, ujung, menempel),) = self.p.mantra("mini")
+        self.assertFalse(menempel)
+        self.assertGreater(radius, 50)
+        np.testing.assert_allclose(ujung, tangan()[[4, 12, 16]], atol=1)
+        np.testing.assert_allclose(pusat, ujung.mean(axis=0))
+
+    def test_mini_tesseract_di_dua_tangan(self):
+        rapat = (2, 3)
+        self.jalan(tangan(300, buka=0, jari=rapat), tangan(390, buka=0, jari=rapat))
+        self.assertEqual(self.jalan(tangan(300), tangan(390)), [])
+        self.assertEqual(len(self.p.mantra("mini")), 2)
+
     def test_sihir_berbeda_di_tiap_tangan(self):
         self.jalan(tangan(200, buka=0, jari=(4,)), tangan(900, buka=0, jari=(1, 2, 3, 4)))
         self.assertEqual(self.jalan(tangan(200), tangan(900)), [])
         self.assertEqual((len(self.p.mantra("lite")), len(self.p.mantra())), (1, 1))
 
     def test_cubit_biasa_bukan_mantra(self):
-        for jari in ((1,), (1, 2), (1, 2, 3)):
+        for jari in ((1,), (2,), (3,), (1, 2), (1, 2, 3)):
             self.jalan(tangan(buka=0, jari=jari))
             self.jalan(tangan())
-            self.assertEqual(self.p.mantra() + self.p.mantra("lite"), [])
+            for jenis in ("mantra", "lite", "mini"):
+                self.assertEqual(self.p.mantra(jenis), [])
 
     def test_cubit_lagi_membuat_objek_baru(self):
         self.jalan(tangan(buka=0))

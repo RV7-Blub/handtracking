@@ -5,14 +5,15 @@ from itertools import count
 import numpy as np
 
 # Semua jarak dibagi ukuran telapak, jadi tetap berlaku saat tangan dekat/jauh.
-JARAK_CUBIT = 0.30  # jari terdekat ke jempol: di bawah ini dianggap menyentuh
-JARAK_JARI_LAIN = 0.24  # jari tambahan, lebih ketat biar tidak ikut tak sengaja
-JARAK_LIMA = 0.36  # rata-rata jarak 4 jari ke jempol saat kelima jari menguncup
-JARAK_LIMA_MAKS = 0.48  # jari terjauhnya, biasanya kelingking
+JARAK_CUBIT = 0.26  # jari terdekat ke jempol: di bawah ini dianggap menyentuh
+JARAK_JARI_LAIN = 0.21  # jari tambahan, lebih ketat biar tidak ikut tak sengaja
+JARAK_LIMA = 0.33  # rata-rata jarak 4 jari ke jempol saat kelima jari menguncup
+JARAK_LIMA_MAKS = 0.44  # jari terjauhnya, biasanya kelingking
 JARAK_LEPAS = 0.40  # di atas ini baru dianggap terbuka (mencegah kedip)
 JARAK_GABUNG = 1.2  # dua cubitan sedekat ini melebur jadi satu objek
 BESAR_MANTRA = 1.6  # lingkaran mantra dibanding bukaan jari
 BESAR_LITE = 1.0  # sihir lite; 1.0 = cincinnya pas di ujung jempol dan kelingking
+BESAR_MINI = 1.0  # mini tesseract dibanding bukaan jari
 TUNGGU_HILANG = 0.35  # detik, toleransi saat tangan sempat tidak terdeteksi
 
 # Globe: ujung jari kiri bertemu pasangannya di tangan kanan (jempol-jempol, dst).
@@ -107,6 +108,8 @@ class Tangan:
         # Jari manis sering ikut mendekat saat kelingking menyentuh jempol.
         if self.jari in ({4}, {3, 4}):
             return "lite"
+        if self.jari == {2, 3}:
+            return "mini"
         return None
 
     @property
@@ -289,12 +292,16 @@ class PelacakGestur:
             t.hapus()
 
     def mantra(self, jenis="mantra"):
-        """Daftar (pusat, radius, ujung jari, masih menempel); jenis: "mantra" atau "lite"."""
+        """Daftar (pusat, radius, ujung jari, masih menempel); jenis: "mantra", "lite", atau "mini"."""
         hasil = []
         for t in self.tangan:
             if t.sihir == jenis:
-                ujung = t.ujung[[0, 4]] if jenis == "lite" else t.ujung
-                besar = BESAR_LITE if jenis == "lite" else BESAR_MANTRA
+                jari, besar = {
+                    "mantra": ([0, 1, 2, 3, 4], BESAR_MANTRA),
+                    "lite": ([0, 4], BESAR_LITE),
+                    "mini": ([0, 2, 3], BESAR_MINI),
+                }[jenis]
+                ujung = t.ujung[jari]
                 pusat = ujung.mean(axis=0)
                 radius = np.linalg.norm(ujung - pusat, axis=1).mean() * besar
                 hasil.append((pusat, radius, ujung, t.status == "cubit"))

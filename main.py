@@ -1,6 +1,7 @@
 """Scan wajah dan tangan lewat webcam, lalu buat garis dan objek 2D dari cubit-buka,
 globe neuron dari 10 ujung jari, tesseract dari 8, hologram tabung dari 6,
-lingkaran mantra dari 5 jari satu tangan, dan sihir lite dari jempol + kelingking."""
+lingkaran mantra dari 5 jari satu tangan, sihir lite dari jempol + kelingking,
+dan mini tesseract dari jempol + jari tengah + jari manis."""
 
 import argparse
 import os
@@ -19,7 +20,7 @@ from gestur import BENTUK, PelacakGestur
 from globe import GlobeNeuron
 from mantra import LingkaranMantra, SihirLite
 from tabung import HologramTabung
-from tesseract import Tesseract
+from tesseract import MiniTesseract, Tesseract
 
 JENDELA = "Gestur 2D"
 LEBAR_PROSES = 640  # deteksi memakai gambar kecil supaya lancar
@@ -109,7 +110,7 @@ class Aplikasi:
         self.pelacak = PelacakGestur()
         self.globe = GlobeNeuron()
         self.tabung = HologramTabung()
-        self.sihir = {"mantra": LingkaranMantra(), "lite": SihirLite()}
+        self.sihir = {"mantra": LingkaranMantra(), "lite": SihirLite(), "mini": MiniTesseract()}
         self.tesseract = Tesseract()
         self.tampil_wajah = True
         self.tampil_tangan = True
