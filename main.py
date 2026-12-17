@@ -1,5 +1,5 @@
 """Scan wajah dan tangan lewat webcam, lalu buat objek 2D dari cubit-buka
-globe neuron dari 10 ujung jari, dan hologram tabung dari 6 ujung jari."""
+globe neuron dari 10 ujung jari, tesseract dari 8, dan hologram tabung dari 6."""
 
 import argparse
 import os
@@ -17,6 +17,7 @@ import numpy as np
 from gestur import BENTUK, PelacakGestur
 from globe import GlobeNeuron
 from tabung import HologramTabung
+from tesseract import Tesseract
 
 JENDELA = "Gestur 2D"
 LEBAR_PROSES = 640  # deteksi memakai gambar kecil supaya lancar
@@ -78,7 +79,7 @@ def gambar_objek(frame, poligon, ujung, nomor):
 
 
 def gambar_jari_terhubung(frame, ujung):
-    """Tanda bahwa 6 atau 10 jari sudah terbaca dan objeknya siap dibuka."""
+    """Tanda bahwa 6, 8, atau 10 jari sudah terbaca dan objeknya siap dibuka."""
     for x, y in ujung.round().astype(int).tolist():
         cv2.circle(frame, (x, y), 9, (255, 190, 70), 2, cv2.LINE_AA)
     x, y = ujung.mean(axis=0)
@@ -106,6 +107,7 @@ class Aplikasi:
         self.pelacak = PelacakGestur()
         self.globe = GlobeNeuron()
         self.tabung = HologramTabung()
+        self.tesseract = Tesseract()
         self.tampil_wajah = True
         self.tampil_tangan = True
         # Satu pekerja per model: keduanya jalan bersamaan, urutan frame tetap terjaga.
@@ -146,6 +148,8 @@ class Aplikasi:
             self.tabung.gambar(
                 frame, globe.pusat, globe.sumbu, globe.radius, globe.radius * globe.gemuk, waktu
             )
+        elif globe.jenis == "tesseract":
+            self.tesseract.gambar(frame, globe.pusat, globe.sumbu, globe.radius, waktu)
         else:
             self.globe.gambar(frame, globe.pusat, globe.radius, waktu)
         if globe.status == "siap":

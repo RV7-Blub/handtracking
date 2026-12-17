@@ -19,13 +19,15 @@ def tangan(x=300, y=400, buka=1.0, jari=(1,)):
     return l + (x, y)
 
 
-def sepasang(celah, enam=False):
+def sepasang(celah, enam=False, lepas=None):
     """Dua tangan berhadapan, ujung jari yang sama terpisah sejauh celah piksel."""
     l = np.zeros((21, 2))
     l[[0, 5, 9, 17]] = [(-160, 60), (-80, 0), (-70, 30), (-75, 80)]
     l[[4, 8, 12, 16, 20]] = [(0, -50), (0, -10), (0, 20), (0, 50), (0, 80)]
     if enam:  # manis dan kelingking dilipat, jauh dari pasangannya
         l[[16, 20], 0] = -45
+    if lepas is not None:  # satu ujung jari saja yang terpisah
+        l[lepas, 0] = -45
     kanan = l * (-1, 1)
     return l + (640 - celah / 2, 360), kanan + (640 + celah / 2, 360)
 
@@ -136,6 +138,36 @@ class TesGestur(unittest.TestCase):
         self.jalan(*sepasang(400), ulang=40)
         g = self.p.globe
         self.assertEqual((g.status, g.jenis), ("terbuka", "globe"))
+
+    def test_delapan_jari_memanggil_tesseract(self):
+        for lepas in (4, 20):  # jempol atau kelingking yang terpisah
+            self.setUp()
+            g = self.p.globe
+            self.jalan(*sepasang(5, lepas=lepas))
+            self.assertEqual((g.status, g.jenis, len(g.ujung)), ("siap", "tesseract", 8))
+            self.assertEqual(self.jalan(*sepasang(400, lepas=lepas), ulang=40), [])
+            self.assertEqual((g.status, g.jenis), ("terbuka", "tesseract"))
+            self.assertAlmostEqual(g.radius, 180, delta=3)
+            self.jalan(*sepasang(5, lepas=lepas), ulang=40)
+            self.assertLess(g.radius, 1)
+
+    def test_jari_lepas_satu_per_satu_tidak_mengganti_objek(self):
+        for lepas in (4, 20):
+            self.setUp()
+            self.jalan(*sepasang(5))
+            self.jalan(*sepasang(5, lepas=lepas), ulang=10)  # satu jari lepas duluan
+            self.jalan(*sepasang(400))
+            self.assertEqual(self.p.globe.jenis, "globe")
+
+    def test_delapan_jari_lanjut_sepuluh_jadi_globe(self):
+        self.jalan(*sepasang(5, lepas=20))
+        self.jalan(*sepasang(5))
+        self.assertEqual(self.p.globe.jenis, "globe")
+
+    def test_ditahan_lama_boleh_ganti_ke_delapan(self):
+        self.jalan(*sepasang(5))
+        self.jalan(*sepasang(5, lepas=20), ulang=30)
+        self.assertEqual(self.p.globe.jenis, "tesseract")
 
     def test_hapus(self):
         self.jalan(tangan(buka=0))
