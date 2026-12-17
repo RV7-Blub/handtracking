@@ -46,13 +46,41 @@ class TesGestur(unittest.TestCase):
         self.assertEqual(self.jalan(tangan()), [])
 
     def test_cubit_lalu_buka_sudut_di_ujung_jari(self):
-        self.jalan(tangan(buka=0))
+        self.jalan(tangan(buka=0, jari=(2,)))
         for bentuk, n in enumerate((4, 3, 6)):
             self.p.bentuk = bentuk
             ((poligon, _, _),) = self.jalan(tangan())
             self.assertEqual(len(poligon), n)
-            for ujung in tangan()[[4, 8]]:
+            for ujung in tangan()[[4, 12]]:
                 self.assertLess(np.linalg.norm(poligon - ujung, axis=1).min(), 1)
+
+    def test_jempol_telunjuk_jadi_garis(self):
+        self.jalan(tangan(buka=0))
+        for bentuk in range(3):  # tombol B tidak mengubah garis
+            self.p.bentuk = bentuk
+            ((garis, _, _),) = self.jalan(tangan())
+            np.testing.assert_allclose(garis, tangan()[[4, 8]], atol=1)
+
+    def test_garis_di_dua_tangan_jadi_segi_empat(self):
+        kiri, kanan = tangan(200), tangan(900)
+        self.jalan(tangan(200, buka=0), tangan(900))
+        self.assertEqual(len(self.jalan(kiri, kanan)[0][0]), 2)  # baru satu tangan
+        self.jalan(kiri, tangan(900, buka=0))  # tangan kedua boleh menyusul
+        ((poligon, _, _),) = self.jalan(kiri, kanan)
+        self.assertEqual(len(poligon), 4)
+        for ujung in np.vstack([kiri[[4, 8]], kanan[[4, 8]]]):
+            self.assertLess(np.linalg.norm(poligon - ujung, axis=1).min(), 1)
+        # Satu tangan pergi: tinggal garis di tangan yang tersisa.
+        ((garis, _, _),) = self.jalan(kiri, ulang=15)
+        np.testing.assert_allclose(garis, kiri[[4, 8]], atol=1)
+
+    def test_garis_tidak_hilang_saat_tangan_lain_memanggil_mantra(self):
+        self.jalan(tangan(200, buka=0), tangan(900))
+        self.jalan(tangan(200), tangan(900))
+        for buka in (0.9, 0.6, 0.3, 0, 0.5, 1):
+            hasil = self.jalan(tangan(200), tangan(900, buka=buka, jari=(1, 2, 3, 4)), ulang=3)
+        self.assertEqual([len(p) for p, _, _ in hasil], [2])
+        self.assertEqual(len(self.p.mantra()), 1)
 
     def test_jumlah_jari_menentukan_jumlah_sudut(self):
         for jari in ((1, 2), (1, 2, 3)):
@@ -115,7 +143,7 @@ class TesGestur(unittest.TestCase):
         self.assertNotEqual(self.jalan(tangan())[0][2], lama)
 
     def test_dua_tangan_berjauhan_dua_objek(self):
-        self.jalan(tangan(200, buka=0), tangan(900, buka=0))
+        self.jalan(tangan(200, buka=0, jari=(2,)), tangan(900, buka=0, jari=(2,)))
         self.assertEqual(len(self.jalan(tangan(200), tangan(900))), 2)
 
     def test_dua_cubitan_bertemu_jadi_satu_objek(self):

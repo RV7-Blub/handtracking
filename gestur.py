@@ -110,6 +110,11 @@ class Tangan:
         return None
 
     @property
+    def garis(self):
+        """Cuma jempol dan telunjuk yang bertemu: objeknya garis, bukan bangun."""
+        return self.jari == {1}
+
+    @property
     def sudut(self):
         """Posisi ujung jari yang tadi bertemu."""
         return self.ujung[[0, *sorted(self.jari)]]
@@ -255,8 +260,9 @@ class PelacakGestur:
             if utuh and (a.nomor, b.nomor) == (na, nb) and not (a.sihir or b.sihir):
                 return
             # Salah satu tangan mencubit lagi, hilang, atau jadi sihir: objek gabungan selesai.
+            # Kalau cuma satu tangan yang hilang, garis di tangan satunya tetap ada.
             for t, n in ((a, na), (b, nb)):
-                if t.nomor == n and not t.sihir:
+                if t.nomor == n and not t.sihir and (utuh or not t.garis):
                     t.hapus()
             self.gabungan = None
         cubit = [t for t in self.tangan if t.status == "cubit" and not t.sihir]
@@ -265,6 +271,13 @@ class PelacakGestur:
             jarak = np.linalg.norm(a.sudut.mean(axis=0) - b.sudut.mean(axis=0))
             if jarak < JARAK_GABUNG * (a.skala + b.skala) / 2:
                 self.gabungan = (a, b, a.nomor, b.nomor)
+                return
+        # Garis di kedua tangan menyatu jadi segi empat, sejauh apa pun jaraknya.
+        # Tunggu terbuka dulu: selagi mencubit, jari lain masih bisa ikut menempel.
+        garis = [t for t in self.tangan if t.status == "terbuka" and t.garis]
+        if len(garis) == 2:
+            a, b = garis
+            self.gabungan = (a, b, a.nomor, b.nomor)
 
     def hapus_semua(self):
         self.globe.tutup()
@@ -288,7 +301,7 @@ class PelacakGestur:
         return hasil
 
     def objek(self):
-        """Daftar (titik poligon, titik ujung jari, nomor warna)."""
+        """Daftar (titik poligon, titik ujung jari, nomor warna); dua titik berarti garis."""
         if self.gabungan:
             a, b, nomor, _ = self.gabungan
             ujung = np.vstack([a.sudut, b.sudut])
@@ -297,7 +310,9 @@ class PelacakGestur:
         for t in self.tangan:
             if t.jari and not t.sihir:
                 ujung = t.sudut
-                if len(ujung) == 2:
+                if t.garis:
+                    poligon = ujung
+                elif len(ujung) == 2:
                     poligon = segi_banyak(*ujung, BENTUK[self.bentuk])
                 else:
                     poligon = urutkan_keliling(ujung)

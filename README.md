@@ -1,6 +1,6 @@
 # Handtracking
 
-Aplikasi Python yang melacak wajah dan tangan lewat webcam. Cubit lalu buka jari, dan muncul objek 2D yang sudutnya menempel di ujung jari yang tadi bertemu. Tempelkan 10 ujung jari lalu buka tangan untuk memanggil globe neuron, 8 ujung jari untuk tesseract, atau 6 ujung jari untuk hologram tabung. Kuncupkan 5 jari satu tangan lalu buka untuk lingkaran mantra, atau cukup jempol dan kelingking untuk sihir lite.
+Aplikasi Python yang melacak wajah dan tangan lewat webcam. Cubit lalu buka jari, dan muncul garis (jempol + telunjuk) atau objek 2D yang sudutnya menempel di ujung jari yang tadi bertemu. Tempelkan 10 ujung jari lalu buka tangan untuk memanggil globe neuron, 8 ujung jari untuk tesseract, atau 6 ujung jari untuk hologram tabung. Kuncupkan 5 jari satu tangan lalu buka untuk lingkaran mantra, atau cukup jempol dan kelingking untuk sihir lite.
 
 ## Menjalankan
 Klik dua kali `jalankan.bat` (butuh Python 3.11). Pertama kali di laptop baru, library dipasang dulu dan butuh internet.
@@ -10,7 +10,9 @@ Pilihan: `jalankan.bat --kamera 1` atau `jalankan.bat --video rekaman.mp4`
 ## Gerakan
 | Gerakan | Hasil |
 |---|---|
-| Jempol + telunjuk, tengah, atau manis bertemu, lalu buka | Persegi / segitiga / segi enam |
+| Jempol + telunjuk satu tangan bertemu, lalu buka | Garis di antara kedua ujung jari |
+| Jempol + telunjuk di **kedua tangan** bertemu, lalu buka (boleh bergantian, boleh berjauhan) | Segi empat, sudutnya di keempat ujung jari |
+| Jempol + jari tengah atau manis bertemu, lalu buka | Persegi / segitiga / segi enam |
 | Jempol + 2 atau 3 jari bertemu, lalu buka | Segi 3 atau 4 bebas |
 | 5 jari satu tangan menguncup, lalu buka | Lingkaran mantra oranye berputar, makin dibuka makin besar. Bisa dua sekaligus, satu per tangan |
 | Jempol + kelingking satu tangan bertemu, lalu buka | Sihir lite hijau dengan mata di tengah, cincinnya menempel di kedua ujung jari. Jari manis boleh ikut menempel |
@@ -22,7 +24,7 @@ Pilihan: `jalankan.bat --kamera 1` atau `jalankan.bat --video rekaman.mp4`
 | Ujung jari yang sama bertemu lagi, atau turunkan tangan | Globe / tesseract / tabung menutup |
 
 ## Tombol
-`B` ganti bentuk (untuk cubitan dua jari), `W` scan wajah, `T` garis tangan, `C` hapus semua objek, `Q` / `Esc` keluar.
+`B` ganti bentuk (untuk cubitan jempol + tengah atau manis), `W` scan wajah, `T` garis tangan, `C` hapus semua objek, `Q` / `Esc` keluar.
 
 ## File
 - `main.py`: kamera, deteksi MediaPipe, dan gambar

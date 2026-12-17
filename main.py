@@ -1,4 +1,4 @@
-"""Scan wajah dan tangan lewat webcam, lalu buat objek 2D dari cubit-buka,
+"""Scan wajah dan tangan lewat webcam, lalu buat garis dan objek 2D dari cubit-buka,
 globe neuron dari 10 ujung jari, tesseract dari 8, hologram tabung dari 6,
 lingkaran mantra dari 5 jari satu tangan, dan sihir lite dari jempol + kelingking."""
 
@@ -70,7 +70,7 @@ def gambar_objek(frame, poligon, ujung, nomor):
     x, y, w, h = cv2.boundingRect(titik)
     x1, y1 = max(x, 0), max(y, 0)
     daerah = frame[y1 : max(y + h, 0), x1 : max(x + w, 0)]  # cukup olah sekitar objek
-    if daerah.size:
+    if len(titik) > 2 and daerah.size:  # garis tidak punya isi
         lapisan = daerah.copy()
         cv2.fillPoly(lapisan, [titik - (x1, y1)], warna, cv2.LINE_AA)
         cv2.addWeighted(lapisan, 0.5, daerah, 0.5, 0, daerah)
