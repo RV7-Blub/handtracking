@@ -19,11 +19,13 @@ def tangan(x=300, y=400, buka=1.0, jari=(1,)):
     return l + (x, y)
 
 
-def sepasang(celah):
+def sepasang(celah, enam=False):
     """Dua tangan berhadapan, ujung jari yang sama terpisah sejauh celah piksel."""
     l = np.zeros((21, 2))
     l[[0, 5, 9, 17]] = [(-160, 60), (-80, 0), (-70, 30), (-75, 80)]
     l[[4, 8, 12, 16, 20]] = [(0, -50), (0, -10), (0, 20), (0, 50), (0, 80)]
+    if enam:  # manis dan kelingking dilipat, jauh dari pasangannya
+        l[[16, 20], 0] = -45
     kanan = l * (-1, 1)
     return l + (640 - celah / 2, 360), kanan + (640 + celah / 2, 360)
 
@@ -112,6 +114,28 @@ class TesGestur(unittest.TestCase):
         self.jalan(*sepasang(5), ulang=2)  # cuma berpapasan
         self.jalan(*sepasang(400))
         self.assertEqual(self.p.globe.status, "diam")
+
+    def test_enam_jari_memanggil_tabung(self):
+        g = self.p.globe
+        self.jalan(*sepasang(5, enam=True))
+        self.assertEqual((g.status, g.jenis, len(g.ujung)), ("siap", "tabung", 6))
+        self.assertEqual(self.jalan(*sepasang(400, enam=True), ulang=40), [])
+        self.assertEqual((g.status, g.jenis), ("terbuka", "tabung"))
+        self.assertAlmostEqual(g.radius, 168, delta=3)
+        self.assertAlmostEqual(abs(g.sumbu[0]), 400, delta=3)
+        arah = g.sumbu.copy()
+        self.jalan(*sepasang(400, enam=True)[::-1])  # urutan deteksi tertukar
+        np.testing.assert_allclose(g.sumbu, arah, atol=3)
+        self.jalan(*sepasang(5, enam=True), ulang=40)  # ditempel lagi: menutup
+        self.assertEqual(g.status, "siap")
+        self.assertLess(g.radius, 1)
+
+    def test_enam_jari_lanjut_sepuluh_jadi_globe(self):
+        self.jalan(*sepasang(5, enam=True))
+        self.jalan(*sepasang(5))
+        self.jalan(*sepasang(400), ulang=40)
+        g = self.p.globe
+        self.assertEqual((g.status, g.jenis), ("terbuka", "globe"))
 
     def test_hapus(self):
         self.jalan(tangan(buka=0))

@@ -1,4 +1,4 @@
-"""Logika gerakan cubit-buka dan 10 jari. Tidak butuh kamera, jadi bisa diuji sendiri."""
+"""Logika gerakan cubit-buka, 6 jari, dan 10 jari. Tidak butuh kamera, jadi bisa diuji sendiri."""
 
 from itertools import count
 
@@ -17,6 +17,12 @@ JARAK_SEPULUH_MAKS = 0.65  # pasangan terjauh masih dianggap menyentuh
 JARAK_BUKA_GLOBE = 0.70  # rata-rata di atas ini: tangan dibuka, globe muncul
 TAHAN_SEPULUH = 0.12  # detik, supaya tangan yang cuma berpapasan tidak terhitung
 TUNGGU_GLOBE = 1.2  # detik, toleransi saat tangan saling menutupi
+
+# Tabung: cuma jempol, telunjuk, dan jari tengah yang bertemu pasangannya.
+JARAK_ENAM = 0.38  # rata-rata jarak ketiga pasang; perbesar kalau susah terdeteksi
+JARAK_ENAM_MAKS = 0.55  # pasangan terjauh dari ketiganya
+BEDA_JARI_LAIN = 0.25  # manis dan kelingking harus lebih renggang sebanyak ini
+TAHAN_ENAM = 0.25  # detik, lebih lama supaya 10 jari sempat menempel semua
 
 UJUNG_JARI = [4, 8, 12, 16, 20]  # jempol, telunjuk, tengah, manis, kelingking
 BENTUK = ["persegi", "segitiga", "segi enam"]
@@ -87,15 +93,36 @@ class Tangan:
 
 
 class PelacakGlobe:
-    """diam -> siap (10 jari menempel) -> terbuka -> siap -> ..."""
+    """Objek yang dipegang dua tangan: globe (10 jari) atau tabung (6 jari).
+
+    diam -> siap (jari menempel) -> terbuka -> siap -> ...
+    """
 
     def __init__(self):
         self.status = "diam"
+        self.jenis = "globe"  # atau "tabung"
         self.pusat = np.zeros(2)
-        self.radius = 0.0
-        self.ujung = np.zeros((0, 2))  # sepuluh ujung jari, untuk digambar
-        self.mulai_sentuh = None
+        self.radius = 0.0  # untuk tabung: setengah panjangnya
+        self.sumbu = np.zeros(2)  # dari tangan ke tangan, arah tabung
+        self.gemuk = 0.4  # jari-jari tabung dibanding setengah panjangnya
+        self.ujung = np.zeros((0, 2))  # ujung jari yang ikut, untuk digambar
+        self.calon = None  # jenis sentuhan yang sedang ditahan
+        self.mulai_sentuh = 0.0
         self.terakhir = self.waktu = 0.0
+
+    @staticmethod
+    def _jenis_sentuhan(jarak):
+        """jarak: lima pasang ujung jari, dalam ukuran telapak."""
+        tiga, lain = jarak[:3], jarak[3:]
+        if (
+            tiga.mean() < JARAK_ENAM
+            and tiga.max() < JARAK_ENAM_MAKS
+            and lain.mean() - tiga.mean() > BEDA_JARI_LAIN
+        ):
+            return "tabung"
+        if jarak.mean() < JARAK_SEPULUH and jarak.max() < JARAK_SEPULUH_MAKS:
+            return "globe"
+        return None
 
     def perbarui(self, tangan, waktu):
         # Kecepatan animasi sama di FPS berapa pun.
@@ -107,39 +134,50 @@ class PelacakGlobe:
         if len(tangan) == 2:
             a, b = tangan
             skala = (a.skala + b.skala) / 2
-            jarak = np.linalg.norm(a.ujung - b.ujung, axis=1)
-            rata = jarak.mean() / skala
+            jarak = np.linalg.norm(a.ujung - b.ujung, axis=1) / skala
             # Telapak harus terpisah: kadang satu tangan terdeteksi dobel.
-            menempel = (
-                rata < JARAK_SEPULUH
-                and jarak.max() / skala < JARAK_SEPULUH_MAKS
-                and np.linalg.norm(a.telapak - b.telapak) / skala > 0.5
-            )
-            if not menempel:
-                self.mulai_sentuh = None
-            elif self.mulai_sentuh is None:
-                self.mulai_sentuh = waktu
-            if menempel and waktu - self.mulai_sentuh >= TAHAN_SEPULUH:
-                self.status = "siap"
-            elif self.status == "siap" and rata > JARAK_BUKA_GLOBE:
+            terpisah = np.linalg.norm(a.telapak - b.telapak) / skala > 0.5
+            menempel = self._jenis_sentuhan(jarak) if terpisah else None
+            if menempel != self.calon:
+                self.calon, self.mulai_sentuh = menempel, waktu
+            tahan = TAHAN_ENAM if menempel == "tabung" else TAHAN_SEPULUH
+            if menempel and waktu - self.mulai_sentuh >= tahan:
+                self.status, self.jenis = "siap", menempel
+            n = 3 if self.jenis == "tabung" else 5  # banyak jari per tangan
+            if self.status == "siap" and not menempel and jarak[:n].mean() > JARAK_BUKA_GLOBE:
                 self.status = "terbuka"
             self.terakhir = waktu
-            self.ujung = np.vstack([a.ujung, b.ujung])
-            tengah = self.ujung.mean(axis=0)
+            kiri, kanan = a.ujung[:n], b.ujung[:n]
+            self.ujung = np.vstack([kiri, kanan])
             if self.status == "terbuka":
-                target = jarak.mean() * 0.45
+                tengah = self.ujung.mean(axis=0)
+                sumbu = kanan.mean(axis=0) - kiri.mean(axis=0)
+                if sumbu @ self.sumbu < 0:  # urutan tangan tertukar: jangan ikut terbalik
+                    sumbu = -sumbu
                 # Muncul langsung di antara tangan, setelah itu mengikuti halus.
-                self.pusat = tengah if self.radius < 4 else self.pusat + (tengah - self.pusat) * halus
+                ikut = 1.0 if self.radius < 4 else halus
+                self.pusat = self.pusat + (tengah - self.pusat) * ikut
+                self.sumbu = self.sumbu + (sumbu - self.sumbu) * ikut
+                if self.jenis == "tabung":
+                    target = np.linalg.norm(sumbu) * 0.42
+                    # Jari direnggangkan: tabung makin gemuk.
+                    renggang = np.mean([
+                        np.linalg.norm(u - u.mean(axis=0), axis=1).mean() for u in (kiri, kanan)
+                    ])
+                    gemuk = np.clip(renggang / max(target, 1), 0.35, 0.7)
+                    self.gemuk += (gemuk - self.gemuk) * ikut
+                else:
+                    target = jarak.mean() * skala * 0.45
             else:
                 target = 0.0
         else:
-            self.mulai_sentuh = None
+            self.calon = None
             if waktu - self.terakhir > TUNGGU_GLOBE:
                 self.status, target = "diam", 0.0
         self.radius += (target - self.radius) * halus
 
     def tutup(self):
-        self.status, self.mulai_sentuh = "diam", None
+        self.status, self.calon = "diam", None
 
 
 class PelacakGestur:
@@ -169,7 +207,7 @@ class PelacakGestur:
         self.globe.perbarui(self.tangan, waktu)
         if self.globe.status == "diam":
             self._perbarui_gabungan()
-        else:  # selama memegang globe, cubitan tidak membuat objek
+        else:  # selama memegang globe atau tabung, cubitan tidak membuat objek
             self._hapus_objek()
 
     def _perbarui_gabungan(self):
